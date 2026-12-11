@@ -48,6 +48,8 @@ export default defineConfig(({ mode }) => {
     resolve: { alias: { 'motion/react': new URL('./src/lib/motion-lite.jsx', import.meta.url).pathname } },
     build: {
       sourcemap: false,
+      // Writes the open-source license notices for every bundled package (MIT, etc.).
+      license: { fileName: 'licenses/third-party.md' },
       target: 'es2022',
       chunkSizeWarningLimit: 700,
       rolldownOptions: {
@@ -96,6 +98,8 @@ export default defineConfig(({ mode }) => {
           ],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: 'index.html',
+          // Let the license files open as themselves, not the app.
+          navigateFallbackDenylist: [/\/licenses\//],
           cleanupOutdatedCaches: true,
         },
       }),

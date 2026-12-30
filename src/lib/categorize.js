@@ -51,6 +51,7 @@ const RULES = [
   ['childcare', /\b(daycare|day care|childcare|child care|school|tuition|kids|pediatric|toys r us|carter s|baby)s?\b/],
   ['personal', /\b(barber|salon|great clips|supercuts|sport clips|nails|spa|beauty|ulta|sephora|massage)s?\b/],
   ['entertainment', /\b(cinemark|amc|regal|movie|theater|theatre|steam|epic games|ticketmaster|stubhub|bowling|golf|arcade|concert|bar & grill|bar and grill|brewery|tavern|saloon|liquor|casino|lottery|game|games)s?\b/],
+  ['own_transfer', /\b(transfer to (checking|chk|share draft)|xfer to (checking|chk)|to checking|internal transfer|transfer between accounts|between (my )?accounts)\b/],
   ['debt', /\b(credit card payment|card payment|capital one|discover|amex|american express|synchrony|chase card|citi card|affirm|klarna|afterpay|sezzle|student loan|nelnet|navient|mohela|sallie mae|loan payment|personal loan|oneMain|onemain)s?\b/],
   ['savings', /\b(to savings|savings transfer|transfer to sav|robinhood|acorns|stash|fidelity|vanguard|schwab|webull|betterment|wealthfront|coinbase|401k|roth|ira|invest)s?\b/],
   ['transfer', /\b(zelle|venmo|cash app|cashapp|square cash|paypal transfer|apple cash|transfer)s?\b/],
@@ -58,8 +59,14 @@ const RULES = [
   ['shopping', /\b(amazon|amzn|target|best buy|ebay|temu|shein|etsy|wish|academy|tractor supply|home depot|lowe s|lowes|menards|harbor freight|dollar general|family dollar|dollar tree|five below|tj ?maxx|ross|marshalls|kohl|old navy|walmart\.com|bath & body|bed bath|ikea|wayfair|nike|shop|store|boutique|outlet|mall)s?\b/],
 ]
 
+// Credits that aren't income ("transfer_in"): a card payment showing up on the
+// card's own statement, or money moved in from your own savings. Clear payroll
+// words win first.
 const INCOME_RULES = [
-  ['paycheck', /\b(payroll|paycheck|pay check|direct dep|dir dep|salary|wages|net pay|employer|adp|paychex|gusto|ppd)s?\b/],
+  ['paycheck', /\b(payroll|paycheck|pay check|direct dep|dir dep|salary|wages|net pay|employer|adp|paychex|gusto)s?\b/],
+  ['transfer_in', /\b(payment\s*-?\s*thank you|thank you for your payment|payment received|autopay payment|automatic payment|online payment|mobile payment|epayment|transfer from|xfer from|from savings|from checking|from share|internal transfer|transfer between accounts|between (my )?accounts)\b/],
+  // "PPD" is a generic ACH code; only trust it once the transfer words above didn't match.
+  ['paycheck', /\bppd\b/],
 ]
 
 // Picks a category. Order: the user's saved correction for this merchant →

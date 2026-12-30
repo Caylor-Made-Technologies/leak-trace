@@ -4,6 +4,7 @@ import { db, setSetting } from './db.js'
 import { currentMonth } from './lib/dates.js'
 import { findLeaks } from './lib/leaks.js'
 import { typicalLeftover } from './lib/stats.js'
+import { requestPersist } from './lib/storageHealth.js'
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -70,6 +71,11 @@ export function AppProvider({ children }) {
       setMonth(latest.slice(0, 7))
     }
   }, [txns, jumped])
+
+  // Once there's something worth keeping, ask the browser not to clear it when
+  // the phone runs low on space (it may say no; nothing else changes).
+  const hasData = !!txns?.length
+  useEffect(() => { if (hasData) requestPersist() }, [hasData])
 
   const leaks = useMemo(() => (txns ? findLeaks(txns, month) : []), [txns, month])
   const plugged = useMemo(() => new Set(settings.plugged || []), [settings.plugged])

@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: First-load size budget
+        run: npm run size
       - run: npm ci
         working-directory: worker
       - run: npm test

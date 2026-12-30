@@ -1,9 +1,13 @@
 // Categories. `group` drives the Needs / Wants / Saving split on the dashboard.
 // `smallLeak` marks categories where many small purchases add up.
+// `moved` marks money moving between your own accounts (a card payment, a
+// transfer from savings). It isn't income or spending, so totals, charts,
+// leaks and goals leave it out. It still shows in Activity.
 
 export const CATEGORIES = [
   { id: 'paycheck', label: 'Paycheck', emoji: '💵', group: 'income' },
   { id: 'income_other', label: 'Other income', emoji: '💰', group: 'income' },
+  { id: 'transfer_in', label: 'Moved in (not income)', emoji: '↩️', group: 'income', moved: true },
   { id: 'housing', label: 'Rent & housing', emoji: '🏠', group: 'needs' },
   { id: 'utilities', label: 'Utilities', emoji: '💡', group: 'needs' },
   { id: 'phone', label: 'Phone & internet', emoji: '📱', group: 'needs' },
@@ -25,6 +29,7 @@ export const CATEGORIES = [
   { id: 'debt', label: 'Debt payments', emoji: '💳', group: 'saving' },
   { id: 'savings', label: 'Savings & investing', emoji: '🏦', group: 'saving' },
   { id: 'transfer', label: 'Transfers & P2P', emoji: '🔄', group: 'wants' },
+  { id: 'own_transfer', label: 'Between my accounts', emoji: '↪️', group: 'moved', moved: true },
   { id: 'other', label: 'Other', emoji: '📦', group: 'wants' },
 ]
 
@@ -34,6 +39,11 @@ export const INCOME_CATEGORIES = CATEGORIES.filter((c) => c.group === 'income')
 
 export function cat(id) {
   return CATEGORY_MAP[id] || CATEGORY_MAP.other
+}
+
+// True for money moved between your own accounts (not income, not spending).
+export function isMoved(id) {
+  return !!CATEGORY_MAP[id]?.moved
 }
 
 export function isValidCategory(id, type) {

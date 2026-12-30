@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useApp } from '../state.jsx'
 import { Button, Field, Segmented, Sheet, inputClass } from '../components/ui.jsx'
@@ -21,8 +21,14 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
-export default function Settings({ open, onClose }) {
+export default function Settings({ open, onClose, focus = null }) {
   const { theme, setTheme, settings, txns, showToast } = useApp()
+  // Opened from the Home backup reminder: bring the Backup section into view.
+  useEffect(() => {
+    if (focus !== 'backup') return
+    const id = setTimeout(() => document.getElementById('settings-backup')?.scrollIntoView({ block: 'start' }), 350)
+    return () => clearTimeout(id)
+  }, [focus])
   const [wage, setWage] = useState(settings.hourlyWage ? (settings.hourlyWage / 100).toFixed(2) : '')
   const demoCount = txns.filter((t) => t.source === 'demo').length
 
@@ -43,8 +49,9 @@ export default function Settings({ open, onClose }) {
           </Field>
         </Section>
 
-        <Section title="Backup">
+        <Section title="Backup" id="settings-backup">
           <p className="text-sm text-muted">Your data only lives on this phone. Save a backup file so you don’t lose it if you clear your browser or get a new phone.</p>
+          <p className="text-sm font-semibold">{lastBackupText(settings.lastBackup)}</p>
           <BackupExport />
           <BackupImport />
           <Button variant="ghost" className="w-full" onClick={() => { download(`money-leak-finder-${todayISO()}.csv`, toCsv(txns), 'text/csv'); showToast('Spreadsheet saved') }} disabled={!txns.length}>Export spreadsheet (CSV)</Button>
@@ -73,9 +80,15 @@ export default function Settings({ open, onClose }) {
   )
 }
 
-function Section({ title, children }) {
+function lastBackupText(at) {
+  if (!Number.isFinite(at)) return 'No backup saved yet.'
+  const days = Math.floor((Date.now() - at) / 86_400_000)
+  return `Last backup: ${days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}.`
+}
+
+function Section({ title, id, children }) {
   return (
-    <section className="space-y-3">
+    <section className="scroll-mt-4 space-y-3" id={id}>
       <h3 className="text-xs font-bold uppercase tracking-wider text-faint">{title}</h3>
       {children}
     </section>

@@ -1,4 +1,4 @@
-import { cat } from './categories.js'
+import { cat, isMoved } from './categories.js'
 import { merchantKey, prettyMerchant } from './categorize.js'
 import { addMonths, daysBetween, monthKey } from './dates.js'
 import { byCategory, inMonth } from './stats.js'
@@ -7,9 +7,13 @@ import { byCategory, inMonth } from './stats.js'
 // this month, what that is per year, and how much could realistically be saved.
 //   kind: subscriptions | duplicate | small | jump | fees
 
+const isSpend = (t) => t.type === 'expense' && !isMoved(t.category)
+const STREAMING = /\b(netflix|hulu|disney|max|hbo|paramount|peacock|prime video|youtube tv|apple tv|crunchyroll|espn|fubo|sling|dazn|philo|starz|showtime|britbox)\b/
+
 export function findLeaks(allTxns, month) {
-  const txns = inMonth(allTxns, month).filter((t) => t.type === 'expense')
-  const prev = inMonth(allTxns, addMonths(month, -1)).filter((t) => t.type === 'expense')
+  const txns = inMonth(allTxns, month).filter(isSpend)
+  const prev = inMonth(allTxns, addMonths(month, -1)).filter(isSpend)
+  const yearly = new Map(findYearly(allTxns, month).map((y) => [y.key, y]))
   const leaks = []
 
   // 1. Recurring charges: same merchant, similar amount, in 2+ of the last 3 months,
@@ -24,35 +28,64 @@ export function findLeaks(allTxns, month) {
     const key = merchantKey(t.description)
     if (!subs.has(key)) subs.set(key, { key, name: prettyMerchant(key), amount: t.amount, months: 1, lastDate: t.date })
   }
-  const subList = [...subs.values()].filter((s) => txns.some((t) => merchantKey(t.description) === s.key))
+  const subList = [...subs.values()]
+    .filter((s) => txns.some((t) => merchantKey(t.description) === s.key))
+    // A yearly charge (Amazon Prime, a domain, a warranty) counts as 1/12 per month,
+    // not its whole price every month.
+    .map((s) => {
+      const y = yearly.get(s.key)
+      if (!y || s.months > 1) return { ...s, monthly: s.amount }
+      return { ...s, yearly: true, increase: y.increase, was: y.was, monthly: Math.round(s.amount / 12) }
+    })
   if (subList.length) {
-    const monthly = subList.reduce((sum, s) => sum + s.amount, 0)
+    const monthly = subList.reduce((sum, s) => sum + s.monthly, 0)
+    const hikes = subList.filter((s) => s.increase > 0)
+    const streaming = subList.filter((s) => STREAMING.test(s.key))
+    let detail = 'Streaming, apps, memberships and other bills that renew on their own. Cancel the ones you forgot about.'
+    if (hikes.length) detail += ` ${hikes.length === 1 ? `${hikes[0].name} went up` : `${hikes.length} of them went up`} in price lately.`
+    if (streaming.length >= 3) detail += ` You pay for ${streaming.length} streaming services. Many people keep one and pause the rest, then switch every few months.`
     leaks.push({
       id: 'subscriptions',
       kind: 'subscriptions',
       emoji: '🔁',
       title: `${subList.length} recurring charge${subList.length > 1 ? 's' : ''}`,
-      detail: 'Streaming, apps, memberships and other bills that renew on their own. Cancel the ones you forgot about.',
+      detail,
       monthly,
       savable: Math.round(monthly * 0.5),
       items: subList
-        .sort((a, b) => b.amount - a.amount)
-        .map((s) => ({ label: s.name, amount: s.amount, note: s.months > 1 ? `charged ${s.months} months in a row` : 'this month' })),
+        .sort((a, b) => b.monthly - a.monthly)
+        .map((s) => ({ label: s.name, amount: s.amount, monthly: s.monthly, note: subNote(s) })),
     })
   }
 
   // 2. Possible double charges: same merchant + same amount within 3 days.
+  //    Three identical charges are two extra, not three pairs.
   const dupes = []
-  const sorted = [...txns].sort((a, b) => a.date.localeCompare(b.date))
-  for (let i = 0; i < sorted.length; i++) {
-    for (let j = i + 1; j < sorted.length; j++) {
-      const a = sorted[i]
-      const b = sorted[j]
-      if (daysBetween(a.date, b.date) > 3) break
-      if (a.amount === b.amount && a.amount >= 500 && merchantKey(a.description) === merchantKey(b.description) && !['eating_out', 'coffee', 'convenience', 'gas', 'groceries'].includes(a.category)) {
-        dupes.push({ label: prettyMerchant(merchantKey(a.description)), amount: a.amount, note: `${a.date} and ${b.date}` })
-      }
+  const groups = new Map()
+  for (const t of [...txns].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (t.amount < 500 || ['eating_out', 'coffee', 'convenience', 'gas', 'groceries'].includes(t.category)) continue
+    const k = `${merchantKey(t.description)}|${t.amount}`
+    const list = groups.get(k) || []
+    list.push(t)
+    groups.set(k, list)
+  }
+  for (const list of groups.values()) {
+    let cluster = [list[0]]
+    const flush = () => {
+      if (cluster.length < 2) return
+      const extra = cluster.length - 1
+      const dates = cluster.map((t) => t.date)
+      dupes.push({
+        label: prettyMerchant(merchantKey(cluster[0].description)),
+        amount: cluster[0].amount * extra,
+        note: extra === 1 ? `${dates[0]} and ${dates[1]}` : `charged ${cluster.length} times: ${dates.join(', ')}`,
+      })
     }
+    for (const t of list.slice(1)) {
+      if (daysBetween(cluster[0].date, t.date) <= 3) cluster.push(t)
+      else { flush(); cluster = [t] }
+    }
+    flush()
   }
   if (dupes.length) {
     const monthly = dupes.reduce((s, d) => s + d.amount, 0)
@@ -102,6 +135,7 @@ export function findLeaks(allTxns, month) {
   const frequent = new Map()
   for (const t of txns) {
     if (cat(t.category).smallLeak || ['groceries', 'gas', 'housing', 'utilities', 'subscriptions', 'fees', 'transfer', 'savings', 'debt'].includes(t.category)) continue
+    if (yearly.has(merchantKey(t.description))) continue
     const k = merchantKey(t.description)
     const row = frequent.get(k) || { total: 0, count: 0, category: t.category }
     row.total += t.amount
@@ -167,15 +201,19 @@ export function findLeaks(allTxns, month) {
     .sort((a, b) => b.savable - a.savable)
 }
 
+const NOT_RECURRING = ['groceries', 'gas', 'eating_out', 'coffee', 'convenience', 'shopping', 'transfer']
+
 // Merchants charged a similar amount in 2+ of the 3 months ending at `month`.
+// `increase` is how much the newest charge went up from the one before it
+// (0 when it didn't), so price hikes can be pointed out.
 export function findRecurring(allTxns, month) {
   const months = [addMonths(month, -2), addMonths(month, -1), month]
   const seen = new Map()
   for (const t of allTxns) {
-    if (t.type !== 'expense') continue
+    if (!isSpend(t)) continue
     const m = monthKey(t.date)
     if (!months.includes(m)) continue
-    if (['groceries', 'gas', 'eating_out', 'coffee', 'convenience', 'shopping', 'transfer'].includes(t.category)) continue
+    if (NOT_RECURRING.includes(t.category)) continue
     const k = merchantKey(t.description)
     const row = seen.get(k) || { key: k, charges: [] }
     row.charges.push(t)
@@ -189,7 +227,10 @@ export function findRecurring(allTxns, month) {
     const max = Math.max(...amounts)
     const min = Math.min(...amounts)
     if (max - min > Math.max(300, max * 0.15)) continue
-    const latest = row.charges.sort((a, b) => b.date.localeCompare(a.date))[0]
+    const sorted = [...row.charges].sort((a, b) => b.date.localeCompare(a.date))
+    const latest = sorted[0]
+    const before = sorted.find((c) => monthKey(c.date) !== monthKey(latest.date))
+    const increase = before && latest.amount - before.amount >= 100 && (latest.amount - before.amount) / before.amount >= 0.05 ? latest.amount - before.amount : 0
     out.push({
       key: row.key,
       name: prettyMerchant(row.key),
@@ -197,9 +238,64 @@ export function findRecurring(allTxns, month) {
       months: ms.size,
       lastDate: latest.date,
       category: latest.category,
+      increase,
+      was: increase ? before.amount : null,
     })
   }
   return out
+}
+
+// Merchants charged once a year: a similar amount 11 to 13 months before the
+// newest charge, and nothing from them in the months between. The newest charge
+// is in the 13 months ending at `month`.
+export function findYearly(allTxns, month) {
+  const first = addMonths(month, -25)
+  const byKey = new Map()
+  for (const t of allTxns) {
+    if (!isSpend(t) || NOT_RECURRING.includes(t.category)) continue
+    const m = monthKey(t.date)
+    if (m < first || m > month) continue
+    const k = merchantKey(t.description)
+    const list = byKey.get(k) || []
+    list.push(t)
+    byKey.set(k, list)
+  }
+  const out = []
+  for (const [key, list] of byKey) {
+    if (list.length < 2) continue
+    const sorted = [...list].sort((a, b) => b.date.localeCompare(a.date))
+    const latest = sorted[0]
+    if (monthKey(latest.date) < addMonths(month, -12)) continue
+    const lm = monthKey(latest.date)
+    const prev = sorted.find((c) => monthKey(c.date) <= addMonths(lm, -11))
+    if (!prev || monthKey(prev.date) < addMonths(lm, -13)) continue
+    const between = sorted.filter((c) => c.date < latest.date && c.date > prev.date)
+    if (between.length) continue
+    if (Math.abs(latest.amount - prev.amount) > Math.max(500, latest.amount * 0.2)) continue
+    out.push({
+      key,
+      name: prettyMerchant(key),
+      amount: latest.amount,
+      lastDate: latest.date,
+      category: latest.category,
+      yearly: true,
+      increase: latest.amount - prev.amount >= 100 ? latest.amount - prev.amount : 0,
+      was: latest.amount - prev.amount >= 100 ? prev.amount : null,
+    })
+  }
+  return out
+}
+
+function subNote(s) {
+  const parts = []
+  if (s.yearly) parts.push(`yearly charge, about ${fmtCents(s.monthly)}/month`)
+  else parts.push(s.months > 1 ? `charged ${s.months} months in a row` : 'this month')
+  if (s.increase > 0) parts.push(`up ${fmtCents(s.increase)} (was ${fmtCents(s.was)})`)
+  return parts.join(' · ')
+}
+
+function fmtCents(cents) {
+  return '$' + (cents / 100).toFixed(2)
 }
 
 function fmtDollars(cents) {
@@ -207,8 +303,9 @@ function fmtDollars(cents) {
 }
 
 // Predicts recurring charges due in the next `days` days (bills and subscriptions),
-// from the last time each one was charged.
-export function upcomingCharges(allTxns, today, days = 14) {
+// from the last time each one was charged. Yearly renewals are looked for further
+// ahead (`yearlyDays`), since they're bigger and easy to forget.
+export function upcomingCharges(allTxns, today, days = 14, yearlyDays = 30) {
   const month = today.slice(0, 7)
   const out = []
   for (const r of findRecurring(allTxns, month)) {
@@ -216,6 +313,13 @@ export function upcomingCharges(allTxns, today, days = 14) {
     while (next < today) next = addMonthsToDate(next, 1)
     const inDays = daysBetween(today, next)
     if (inDays <= days) out.push({ ...r, next, inDays })
+  }
+  const monthly = new Set(out.map((u) => u.key))
+  for (const y of findYearly(allTxns, month)) {
+    if (monthly.has(y.key)) continue
+    const next = addMonthsToDate(y.lastDate, 12)
+    const inDays = daysBetween(today, next)
+    if (inDays >= 0 && inDays <= yearlyDays) out.push({ ...y, next, inDays })
   }
   return out.sort((a, b) => a.inDays - b.inDays)
 }

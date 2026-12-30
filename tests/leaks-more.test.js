@@ -145,3 +145,43 @@ test('size budget finds the first-load files in index.html', async () => {
   const html = '<script type="module" crossorigin src="./assets/index-abc.js"></script><link rel="modulepreload" crossorigin href="./assets/react-x.js"><link rel="stylesheet" href="./assets/index-y.css"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="icons/a.svg"><script src="https://evil.example/x.js"></script>'
   assert.deepEqual(initialAssets(html), ['assets/index-abc.js', 'assets/react-x.js', 'assets/index-y.css'])
 })
+
+test('money from people, apps and clients stays income (review cases)', () => {
+  const inc = (d) => categorize({ description: d, amount: 5000, type: 'income' })
+  for (const d of ['ZELLE PAYMENT RECEIVED FROM JANE DOE', 'REAL TIME TRANSFER FROM ACME LLC', 'RTP TRANSFER FROM UBER', 'ONLINE TRANSFER FROM JOHN SMITH', 'Instant Transfer from Venmo', 'PAYMENT RECEIVED - CLIENT INVOICE 1042', 'TX TWC UI EPAYMENT', 'PAYMENT RECEIVED SQUARE']) {
+    assert.equal(inc(d), 'income_other', d)
+  }
+  assert.equal(inc('DIRECT DEPOSIT ACME CORP'), 'paycheck')
+  assert.equal(inc('CAPITAL ONE MOBILE PYMT'), 'transfer_in')
+  assert.equal(inc('TRANSFER FROM SAVINGS'), 'transfer_in')
+  const out = (d) => categorize({ description: d, amount: 5000, type: 'expense' })
+  assert.equal(out('INTERNAL TRANSFER TO LOAN 01'), 'debt')
+  assert.equal(out('INTERNAL TRANSFER TO CHK'), 'own_transfer')
+})
+
+test('big price hikes and yearly edge cases (review cases)', () => {
+  const hulu = [T('2026-08-05', 'HULU', 9.99), T('2026-09-05', 'HULU', 9.99), T('2026-10-05', 'HULU', 17.99)]
+  const r = findRecurring(hulu, '2026-10')
+  assert.equal(r.length, 1)
+  assert.equal(r[0].increase, 800)
+  // a store with wildly different amounts is still not "recurring"
+  assert.equal(findRecurring([T('2026-09-05', 'PLANET FITNESS', 10), T('2026-10-05', 'PLANET FITNESS', 90)], '2026-10').length, 0)
+
+  // Office Max is not a streaming service
+  const shops = []
+  for (const m of ['2026-09', '2026-10']) for (const d of ['OFFICE MAX', 'HULU', 'ESPN PLUS']) shops.push(T(`${m}-05`, d, 9.99, 'expense', 'subscriptions'))
+  assert.doesNotMatch(findLeaks(shops, '2026-10').find((l) => l.kind === 'subscriptions').detail, /streaming/)
+
+  // a repeat charge in the renewal month doesn't break the yearly pattern
+  const prime = [T('2025-11-14', 'AMAZON PRIME', 139, 'expense', 'subscriptions'), T('2026-11-10', 'AMAZON PRIME', 139, 'expense', 'subscriptions'), T('2026-11-12', 'AMAZON PRIME', 139, 'expense', 'subscriptions')]
+  assert.equal(findYearly(prime, '2026-11').length, 1)
+
+  // $1 on a $500 bill is not a price hike
+  const ins = [T('2025-10-02', 'STATE FARM', 500), T('2026-10-02', 'STATE FARM', 501)]
+  assert.equal(findYearly(ins, '2026-10')[0].increase, 0)
+
+  // a yearly "want" outside the subscriptions category still counts as 1/12 a month
+  const domain = [T('2025-11-03', 'GODADDY DOMAINS', 180), T('2026-11-03', 'GODADDY DOMAINS', 180)]
+  const sub = findLeaks(domain, '2026-11').find((l) => l.kind === 'subscriptions')
+  assert.equal(sub.monthly, 1500)
+})

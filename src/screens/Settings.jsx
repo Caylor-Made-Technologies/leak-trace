@@ -26,7 +26,14 @@ export default function Settings({ open, onClose, focus = null }) {
   // Opened from the Home backup reminder: bring the Backup section into view.
   useEffect(() => {
     if (focus !== 'backup') return
-    const id = setTimeout(() => document.getElementById('settings-backup')?.scrollIntoView({ block: 'start' }), 350)
+    const id = setTimeout(() => {
+      const section = document.getElementById('settings-backup')
+      const box = section?.closest('.overflow-y-auto')
+      if (!section || !box) return
+      // Scroll only the sheet (not the page under it), then move focus to the section.
+      box.scrollTop += section.getBoundingClientRect().top - box.getBoundingClientRect().top - 16
+      section.querySelector('h3')?.focus({ preventScroll: true })
+    }, 350)
     return () => clearTimeout(id)
   }, [focus])
   const [wage, setWage] = useState(settings.hourlyWage ? (settings.hourlyWage / 100).toFixed(2) : '')
@@ -89,7 +96,7 @@ function lastBackupText(at) {
 function Section({ title, id, children }) {
   return (
     <section className="scroll-mt-4 space-y-3" id={id}>
-      <h3 className="text-xs font-bold uppercase tracking-wider text-faint">{title}</h3>
+      <h3 className="text-xs font-bold uppercase tracking-wider text-faint focus:outline-none" tabIndex={id ? -1 : undefined}>{title}</h3>
       {children}
     </section>
   )
@@ -182,6 +189,8 @@ function BackupImport() {
       await db.rules.bulkPut(Object.entries(data.merchantRules).map(([merchant, category]) => ({ merchant, category })))
       if (data.settings.hourlyWage) await db.settings.put({ key: 'hourlyWage', value: data.settings.hourlyWage })
       if (data.settings.plugged) await db.settings.put({ key: 'plugged', value: data.settings.plugged })
+      // The file just restored is itself a backup, so don't nag right after a restore.
+      await db.settings.put({ key: 'lastBackup', value: data.exportedAt ?? Date.now() })
     })
     showToast(`Restored ${data.transactions.length} transactions`)
     setData(null)

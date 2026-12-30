@@ -3,14 +3,18 @@
 // keep a backup file somewhere else.
 
 const DAY = 86_400_000
+export const SNOOZE_DAYS = 14
 
 // Dexie and IndexedDB name the errors you get when the browser won't store data
 // (private browsing, a full phone, storage turned off).
-const STORAGE_ERRORS = ['OpenFailedError', 'DatabaseClosedError', 'MissingAPIError', 'InvalidStateError', 'QuotaExceededError', 'UnknownError', 'SecurityError']
+// Top-level names are Dexie's own; the browser's names only count when Dexie
+// wraps them (`inner`), since other web APIs use them for unrelated problems.
+const DEXIE_ERRORS = ['OpenFailedError', 'DatabaseClosedError', 'MissingAPIError', 'QuotaExceededError']
+const INNER_ERRORS = [...DEXIE_ERRORS, 'InvalidStateError', 'UnknownError', 'SecurityError', 'NotFoundError', 'VersionError']
 
 export function isStorageError(error) {
   if (!error || typeof error !== 'object') return false
-  return [error.name, error.inner?.name].some((n) => STORAGE_ERRORS.includes(n))
+  return DEXIE_ERRORS.includes(error.name) || INNER_ERRORS.includes(error.inner?.name)
 }
 
 // When to show the "back up your data" card on Home.
@@ -20,7 +24,9 @@ export function isStorageError(error) {
 // Returns null (don't show) or { days, never } for the card's wording.
 export function backupDue({ lastBackup = null, firstSaved = null, txnCount = 0, snoozedUntil = null, now = Date.now() } = {}) {
   if (txnCount < 10) return null
-  if (snoozedUntil && now < snoozedUntil) return null
+  // A time saved while the phone's clock was wrong (in the future) is ignored.
+  if (snoozedUntil && now < snoozedUntil && snoozedUntil <= now + SNOOZE_DAYS * DAY) return null
+  if (lastBackup && lastBackup > now) lastBackup = null
   if (!lastBackup) {
     // Give people a week with the app before the first nudge.
     if (firstSaved && now - firstSaved < 7 * DAY) return null
@@ -30,7 +36,6 @@ export function backupDue({ lastBackup = null, firstSaved = null, txnCount = 0, 
   return days >= 30 ? { never: false, days } : null
 }
 
-export const SNOOZE_DAYS = 14
 export const snoozeUntil = (now = Date.now()) => now + SNOOZE_DAYS * DAY
 
 // Asks the browser to keep this app's data even when the phone runs low on space.

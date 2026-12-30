@@ -19,7 +19,7 @@ function writeLocal(key, value) {
 export function AppProvider({ children }) {
   const txns = useLiveQuery(() => db.transactions.toArray(), [], null)
   const goals = useLiveQuery(() => db.goals.orderBy('createdAt').toArray(), [], [])
-  const settingsRows = useLiveQuery(() => db.settings.toArray(), [], [])
+  const settingsRows = useLiveQuery(() => db.settings.toArray(), [], null)
   const settings = useMemo(() => Object.fromEntries((settingsRows || []).map((r) => [r.key, r.value])), [settingsRows])
 
   const [month, setMonth] = useState(currentMonth())
@@ -94,7 +94,7 @@ export function AppProvider({ children }) {
   }, [])
 
   const value = {
-    txns: txns || [], loading: txns === null, goals: goals || [], settings,
+    txns: txns || [], loading: txns === null, goals: goals || [], settings, settingsLoaded: settingsRows !== null,
     month, setMonth, privacy, togglePrivacy, theme, setTheme, dark,
     leaks, plugged, togglePlug, pluggedSavings, leftover,
     toast, setToast, showToast,

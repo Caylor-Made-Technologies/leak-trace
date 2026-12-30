@@ -98,5 +98,7 @@ export function cleanBackup(obj) {
   const s = obj.settings || {}
   if (Number.isInteger(s.hourlyWage) && s.hourlyWage > 0 && s.hourlyWage < 1_000_000) settings.hourlyWage = s.hourlyWage
   if (Array.isArray(s.plugged)) settings.plugged = s.plugged.filter((x) => typeof x === 'string' && x.length < 80).slice(0, 100)
-  return { transactions, goals, merchantRules: rules, settings, skipped: obj.transactions.length - transactions.length }
+  const at = typeof obj.exportedAt === 'string' ? Date.parse(obj.exportedAt) : NaN
+  const exportedAt = Number.isFinite(at) && at > Date.UTC(2020, 0, 1) && at <= Date.now() ? at : null
+  return { transactions, goals, merchantRules: rules, settings, exportedAt, skipped: obj.transactions.length - transactions.length }
 }

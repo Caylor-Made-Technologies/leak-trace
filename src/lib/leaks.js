@@ -8,7 +8,8 @@ import { byCategory, inMonth } from './stats.js'
 //   kind: subscriptions | duplicate | small | jump | fees
 
 const isSpend = (t) => t.type === 'expense' && !isMoved(t.category)
-const STREAMING = /\b(netflix|hulu|disney|max|hbo|paramount|peacock|prime video|youtube tv|apple tv|crunchyroll|espn|fubo|sling|dazn|philo|starz|showtime|britbox)\b/
+// Matched against the merchant key. "max" only counts on its own ("max", "hbo max"), not "office max".
+const STREAMING = /^(max|hbo max)$|\b(netflix|hulu|disney|hbo|paramount|peacock|prime video|youtube tv|apple tv|crunchyroll|espn|fubo|sling|dazn|philo|starz|showtime|britbox)\b/
 
 export function findLeaks(allTxns, month) {
   const txns = inMonth(allTxns, month).filter(isSpend)
@@ -27,6 +28,12 @@ export function findLeaks(allTxns, month) {
     if (t.category !== 'subscriptions') continue
     const key = merchantKey(t.description)
     if (!subs.has(key)) subs.set(key, { key, name: prettyMerchant(key), amount: t.amount, months: 1, lastDate: t.date })
+  }
+  // Yearly charges for wants (a domain, a warranty, a membership) that landed this month.
+  for (const y of yearly.values()) {
+    if (subs.has(y.key) || monthKey(y.lastDate) !== month) continue
+    if (cat(y.category).group !== 'wants' || y.category === 'fees') continue
+    subs.set(y.key, { key: y.key, name: y.name, amount: y.amount, months: 1, lastDate: y.lastDate })
   }
   const subList = [...subs.values()]
     .filter((s) => txns.some((t) => merchantKey(t.description) === s.key))
@@ -223,14 +230,21 @@ export function findRecurring(allTxns, month) {
   for (const row of seen.values()) {
     const ms = new Set(row.charges.map((c) => monthKey(c.date)))
     if (ms.size < 2) continue
-    const amounts = row.charges.map((c) => c.amount)
-    const max = Math.max(...amounts)
-    const min = Math.min(...amounts)
-    if (max - min > Math.max(300, max * 0.15)) continue
     const sorted = [...row.charges].sort((a, b) => b.date.localeCompare(a.date))
     const latest = sorted[0]
-    const before = sorted.find((c) => monthKey(c.date) !== monthKey(latest.date))
-    const increase = before && latest.amount - before.amount >= 100 && (latest.amount - before.amount) / before.amount >= 0.05 ? latest.amount - before.amount : 0
+    // The older charges must be steady. The newest may be close to them, or a
+    // price hike (higher, up to 2.5x), which is pointed out below.
+    const older = sorted.filter((c) => monthKey(c.date) !== monthKey(latest.date))
+    const ref = older.length ? older : sorted
+    const max = Math.max(...ref.map((c) => c.amount))
+    const min = Math.min(...ref.map((c) => c.amount))
+    const tol = (m) => Math.max(300, m * 0.15)
+    if (max - min > tol(max)) continue
+    const close = Math.abs(latest.amount - max) <= tol(max) || Math.abs(latest.amount - min) <= tol(max)
+    const hike = latest.amount > max && latest.amount <= max * 2.5
+    if (!close && !hike) continue
+    const before = older[0]
+    const increase = before && isHike(before.amount, latest.amount) ? latest.amount - before.amount : 0
     out.push({
       key: row.key,
       name: prettyMerchant(row.key),
@@ -269,7 +283,8 @@ export function findYearly(allTxns, month) {
     const lm = monthKey(latest.date)
     const prev = sorted.find((c) => monthKey(c.date) <= addMonths(lm, -11))
     if (!prev || monthKey(prev.date) < addMonths(lm, -13)) continue
-    const between = sorted.filter((c) => c.date < latest.date && c.date > prev.date)
+    // Nothing in the months between (a repeat charge in the renewal month itself doesn't count).
+    const between = sorted.filter((c) => monthKey(c.date) !== lm && c.date > prev.date)
     if (between.length) continue
     if (Math.abs(latest.amount - prev.amount) > Math.max(500, latest.amount * 0.2)) continue
     out.push({
@@ -279,11 +294,16 @@ export function findYearly(allTxns, month) {
       lastDate: latest.date,
       category: latest.category,
       yearly: true,
-      increase: latest.amount - prev.amount >= 100 ? latest.amount - prev.amount : 0,
-      was: latest.amount - prev.amount >= 100 ? prev.amount : null,
+      increase: isHike(prev.amount, latest.amount) ? latest.amount - prev.amount : 0,
+      was: isHike(prev.amount, latest.amount) ? prev.amount : null,
     })
   }
   return out
+}
+
+// A price hike is at least $1 and at least 5% more than before.
+function isHike(before, after) {
+  return after - before >= 100 && (after - before) / before >= 0.05
 }
 
 function subNote(s) {

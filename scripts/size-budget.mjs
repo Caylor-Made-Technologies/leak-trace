@@ -3,7 +3,8 @@
 // Fails if it goes over the budget, so the app stays quick on a weak signal.
 //   node scripts/size-budget.mjs [distDir]
 import { readFileSync, existsSync } from 'node:fs'
-import { join, normalize } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 export const BUDGET_KB = 160
@@ -35,8 +36,13 @@ function main() {
   let total = gzipKB(html)
   const rows = [['index.html', total]]
   for (const rel of initialAssets(html.toString())) {
-    const file = normalize(join(dist, rel))
-    if (!file.startsWith(normalize(dist))) continue
+    const file = resolve(dist, rel)
+    const inside = relative(resolve(dist), file)
+    if (!inside || inside.startsWith('..') || isAbsolute(inside)) continue
+    if (!existsSync(file)) {
+      console.error(`index.html points to ${rel}, which isn't in ${dist}/.`)
+      process.exit(1)
+    }
     const kb = gzipKB(readFileSync(file))
     rows.push([rel, kb])
     total += kb
@@ -49,4 +55,4 @@ function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main()

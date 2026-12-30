@@ -18,7 +18,7 @@ import TxnRow from '../components/TxnRow.jsx'
 import Logo from '../components/Logo.jsx'
 
 export default function Home({ go, openAdd, openSettings }) {
-  const { txns, loading, month, leaks, goals, leftover, showToast, settings } = useApp()
+  const { txns, loading, month, leaks, goals, leftover, showToast, settings, settingsLoaded } = useApp()
   const monthTxns = useMemo(() => inMonth(txns, month), [txns, month])
   const t = useMemo(() => totals(monthTxns), [monthTxns])
   const cats = useMemo(() => byCategory(monthTxns), [monthTxns])
@@ -30,12 +30,12 @@ export default function Home({ go, openAdd, openSettings }) {
   }, [txns, month])
   const tips = useMemo(() => suggestions({ txns, month, leaks, goals, leftover }), [txns, month, leaks, goals, leftover])
   const leakYear = leaks.reduce((s, l) => s + l.yearly, 0)
-  const backup = useMemo(() => backupDue({
+  const backup = useMemo(() => settingsLoaded && backupDue({
     lastBackup: Number.isFinite(settings.lastBackup) ? settings.lastBackup : null,
     firstSaved: oldestSave(txns),
     txnCount: txns.filter((t) => t.source !== 'demo').length,
     snoozedUntil: Number.isFinite(settings.backupSnooze) ? settings.backupSnooze : null,
-  }), [txns, settings.lastBackup, settings.backupSnooze])
+  }), [txns, settingsLoaded, settings.lastBackup, settings.backupSnooze])
   const upcoming = useMemo(() => (month === currentMonth() ? upcomingCharges(txns, todayISO()) : []), [txns, month])
 
   if (loading) return <div className="h-64 animate-pulse rounded-3xl bg-card" aria-label="Loading" />
@@ -127,11 +127,11 @@ export default function Home({ go, openAdd, openSettings }) {
         <Card className="flex gap-3">
           <ShieldIcon size={28} className="mt-0.5 shrink-0 text-warn" />
           <div className="min-w-0 flex-1 text-sm">
-            <p className="font-semibold">{backup.never ? 'Save a backup of your data' : `Your last backup was ${backup.days} days ago`}</p>
+            <h2 className="font-semibold">{backup.never ? 'Save a backup of your data' : `Your last backup file is ${backup.days} days old`}</h2>
             <p className="mt-0.5 text-muted">Everything lives only on this phone. A backup file keeps it safe if you clear your browser or switch phones.</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button className="min-h-11 px-3 text-sm" onClick={() => openSettings?.('backup')}>Back up now</Button>
-              <Button variant="plain" className="min-h-11 px-3 text-sm" onClick={() => setSetting('backupSnooze', snoozeUntil())}>Not now</Button>
+              <Button className="px-3 text-sm" onClick={() => openSettings?.('backup')}>Back up now</Button>
+              <Button variant="plain" className="px-3 text-sm" onClick={() => setSetting('backupSnooze', snoozeUntil()).then(() => showToast('OK, I’ll remind you in 2 weeks'), () => showToast('Couldn’t save that. Try again.'))}>Not now</Button>
             </div>
           </div>
         </Card>
@@ -141,7 +141,7 @@ export default function Home({ go, openAdd, openSettings }) {
         <Card>
           <div className="mb-2 flex items-baseline justify-between">
             <h2 className="font-display font-bold">📅 Coming up</h2>
-            <span className="text-xs text-faint">{upcoming.some((u) => u.inDays > 14) ? 'next 30 days' : 'next 2 weeks'} · <span className="money">{formatMoney(upcoming.reduce((s, u) => s + u.amount, 0), { whole: true })}</span></span>
+            <span className="text-xs text-faint">{upcoming.some((u) => u.inDays > 14) ? 'next 2 weeks + yearly renewals' : 'next 2 weeks'} · <span className="money">{formatMoney(upcoming.reduce((s, u) => s + u.amount, 0), { whole: true })}</span></span>
           </div>
           <ul className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1" tabIndex={0} aria-label="Upcoming charges">
             {upcoming.map((u, i) => (
@@ -150,7 +150,7 @@ export default function Home({ go, openAdd, openSettings }) {
                 <p className="mt-1 truncate text-sm font-semibold">{u.name}</p>
                 <p className="money tnum font-bold">{formatMoney(u.amount)}</p>
                 {u.yearly && <p className="text-xs font-semibold text-accent">Once a year</p>}
-                {u.increase > 0 && <p className="text-xs font-semibold text-warn">Up <span className="money">{formatMoney(u.increase)}</span></p>}
+                {u.increase > 0 && <p className="text-xs font-semibold text-warn">Price up <span className="money">{formatMoney(u.increase)}</span></p>}
                 <p className={`text-xs ${u.inDays <= 2 ? 'font-bold text-warn' : 'text-faint'}`}>{u.inDays === 0 ? 'Today' : u.inDays === 1 ? 'Tomorrow' : `${friendlyDate(u.next)} · ${u.inDays} days`}</p>
               </motion.li>
             ))}
@@ -207,6 +207,6 @@ export default function Home({ go, openAdd, openSettings }) {
 
 function oldestSave(txns) {
   let first = null
-  for (const t of txns) if (Number.isFinite(t.createdAt) && (first === null || t.createdAt < first)) first = t.createdAt
+  for (const t of txns) if (t.source !== 'demo' && Number.isFinite(t.createdAt) && (first === null || t.createdAt < first)) first = t.createdAt
   return first
 }

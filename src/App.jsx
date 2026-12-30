@@ -40,6 +40,8 @@ function Shell() {
   const [addOpen, setAddOpen] = useState(false)
   const [addMode, setAddMode] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsFocus, setSettingsFocus] = useState(null)
+  const openSettings = (focus = null) => { setSettingsFocus(focus); setSettingsOpen(true) }
 
   useEffect(() => { history.replaceState(null, '', `#${tab}`) }, [tab])
 
@@ -53,7 +55,7 @@ function Shell() {
   const openLeaks = leaks.filter((l) => !plugged.has(l.id)).length
 
   const screens = {
-    home: <Home go={go} openAdd={openAdd} />,
+    home: <Home go={go} openAdd={openAdd} openSettings={openSettings} />,
     activity: <Activity openAdd={openAdd} />,
     leaks: <Leaks go={go} openAdd={openAdd} />,
     plan: <Plan />,
@@ -78,7 +80,7 @@ function Shell() {
               </motion.span>
             </AnimatePresence>
           </IconButton>
-          <IconButton label="Settings and privacy" onClick={() => setSettingsOpen(true)}>
+          <IconButton label="Settings and privacy" onClick={() => openSettings()}>
             <motion.span whileHover={{ rotate: 90 }} transition={spring}><GearIcon size={22} /></motion.span>
           </IconButton>
         </div>
@@ -146,7 +148,7 @@ function Shell() {
       <AddSheet open={addOpen} mode={addMode} setMode={setAddMode} onClose={() => setAddOpen(false)} />
       {settingsOpen && (
         <Suspense fallback={null}>
-          <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+          <Settings open={settingsOpen} focus={settingsFocus} onClose={() => setSettingsOpen(false)} />
         </Suspense>
       )}
       <Toast />

@@ -1,4 +1,4 @@
-import { cat } from './categories.js'
+import { cat, isMoved } from './categories.js'
 import { addMonths, monthKey } from './dates.js'
 
 export function inMonth(txns, month) {
@@ -9,6 +9,7 @@ export function totals(txns) {
   let income = 0
   let spending = 0
   for (const t of txns) {
+    if (isMoved(t.category)) continue
     if (t.type === 'income') income += t.amount
     else spending += t.amount
   }
@@ -18,7 +19,7 @@ export function totals(txns) {
 export function byCategory(txns) {
   const map = new Map()
   for (const t of txns) {
-    if (t.type !== 'expense') continue
+    if (t.type !== 'expense' || isMoved(t.category)) continue
     const row = map.get(t.category) || { id: t.category, total: 0, count: 0 }
     row.total += t.amount
     row.count += 1
@@ -32,8 +33,9 @@ export function byCategory(txns) {
 export function byGroup(txns) {
   const g = { needs: 0, wants: 0, saving: 0 }
   for (const t of txns) {
-    if (t.type !== 'expense') continue
-    g[cat(t.category).group] += t.amount
+    if (t.type !== 'expense' || isMoved(t.category)) continue
+    const group = cat(t.category).group
+    if (group in g) g[group] += t.amount
   }
   return g
 }

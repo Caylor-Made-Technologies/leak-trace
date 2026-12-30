@@ -41,7 +41,7 @@ export function suggestions({ txns, month, leaks, goals = [], leftover }) {
   const subs = leaks.find((l) => l.kind === 'subscriptions')
   if (subs && subs.items.length >= 2) {
     const smallest = subs.items[subs.items.length - 1]
-    out.push({ emoji: '🔁', text: `You have ${subs.items.length} recurring charges (${money(subs.monthly)}/month). Dropping ${smallest.label} alone saves ${money(smallest.amount * 12)} a year.` })
+    out.push({ emoji: '🔁', text: `You have ${subs.items.length} recurring charges (${money(subs.monthly)}/month). Dropping ${smallest.label} alone saves ${money((smallest.monthly ?? smallest.amount) * 12)} a year.` })
   }
 
   const plugAll = leaks.reduce((s, l) => s + l.savable, 0)

@@ -18,15 +18,17 @@ Add your pay and spending by typing it in, uploading a bank CSV, or snapping scr
 | | |
 |---|---|
 | **Three ways to add money** | Type it in (category guessed as you type), bank CSV upload (auto-detects columns, skips duplicates), or screenshot reading with a review screen to fix mistakes before saving |
-| **Auto-categorize** | 24 categories. Fix one and it remembers that merchant, and updates past ones too |
+| **Auto-categorize** | 26 categories. Fix one and it remembers that merchant, and updates past ones too |
 | **Dashboard** | Left over this month (count-up number), money in vs. out, income vs. spending chart, needs/wants/saving donut, spending by category, recent activity |
-| **Leak finder** | Recurring subscriptions, possible double charges, small purchases that add up (fast food, gas station snacks, coffee), categories that jumped vs. last month, and fees. Each one says "You spent $X this month, about $Y per year" |
+| **Leak finder** | Recurring subscriptions, possible double charges, small purchases that add up (fast food, gas station snacks, coffee), categories that jumped vs. last month, and fees. Each one says "You spent $X this month, about $Y per year". Subscriptions that went up in price are pointed out ("up $2.50, was $15.49"), yearly charges count as 1/12 a month, and 3+ streaming services get a tip. Three identical charges count as two extra, not three |
+| **Money moved, not spent** | Card payments ("PAYMENT THANK YOU") and transfers between your own accounts get their own categories and are left out of money in, money out, charts, leaks and goals. They still show in Activity, marked "Not counted" |
 | **Where it leaks** | The Leaks screen shows a pipe run: every open leak is a joint (bigger drip = more per year), the one in focus glows amber and the flow runs toward it. Tap "Show details" on a leak to light it up. 3D on capable phones (loaded after the screen draws, ~135 KB, draws only while moving); a flat drawing of the same run without WebGL, with Reduce Motion, or on phones with ≤ 4 GB / ≤ 4 cores |
 | **Plug it** | Mark a leak as plugged; the savings flow into your goals |
 | **Goals planner** | Save-per-week and per-month to hit a date, time at your current leftover, how much sooner with plugged leaks, and a "what if I saved extra?" slider |
 | **Invest calculator** | Monthly investing over 5/10/20/30 years at 4%, 7%, 10% example rates, with a chart, table and a clear "educational, not advice" note |
 | **Money story** | Plain-English tips like "Cutting eating out in half frees up $150/month, which gets your $5,000 goal done 4 months sooner" |
-| **Coming up** | Predicts recurring bills and subscriptions due in the next 2 weeks |
+| **Coming up** | Predicts recurring bills and subscriptions due in the next 2 weeks, plus yearly renewals up to 30 days ahead |
+| **Data safety** | Asks the browser to keep the data when the phone runs low on space, a Home reminder when the last backup is 30+ days old (or there's never been one), and a recovery screen instead of a blank page if something breaks |
 | **Hours of work** | Optional: enter your hourly pay and leaks show as hours of work |
 | **Privacy extras** | Hide-amounts eye button, auto-blur in the app switcher, encrypted backups |
 | **Feel** | Short entrance animations, swipe-to-delete with undo, confetti on wins, light haptics. Dark by default (Auto and Light in Settings). Everything respects the phone's Reduce Motion setting |
@@ -124,6 +126,8 @@ npm install
 npm run dev          # http://localhost:5173
 npm test             # unit tests
 npm run build        # production build in dist/
+npm run size         # first-load size check (run after build)
+npm run verify       # all of it: unit tests, build, size check, worker tests
 ```
 
 Screenshot reading works locally with nothing else to run: `npm run dev` copies the reader into `public/ocr/`.

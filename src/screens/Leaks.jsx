@@ -118,7 +118,7 @@ function LeakCard({ leak: l, index, hourly, onPlug, onFocus }) {
         </div>
       </div>
       <p className="mt-3 text-[15px]">
-        You spent <span className="money font-bold">{formatMoney(l.monthly, { whole: true })}</span> {l.kind === 'jump' ? 'more than last month' : 'this month'}, about <span className="money font-bold text-bad">{formatMoney(l.yearly, { whole: true })}</span> per year.
+        {l.kind === 'subscriptions' ? 'These cost about ' : 'You spent '}<span className="money font-bold">{formatMoney(l.monthly, { whole: true })}</span> {l.kind === 'jump' ? 'more than last month' : l.kind === 'subscriptions' ? 'a month' : 'this month'}, about <span className="money font-bold text-bad">{formatMoney(l.yearly, { whole: true })}</span> per year.
       </p>
       {(eq.length > 0 || hours) && (
         <div className="mt-2 flex flex-wrap gap-1.5">

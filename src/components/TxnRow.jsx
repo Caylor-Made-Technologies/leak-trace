@@ -11,6 +11,7 @@ export default function TxnRow({ t, onOpen, onDelete, index = 0 }) {
   const x = useMotionValue(0)
   const reveal = useTransform(x, [-110, -40, 0], [1, 0.4, 0])
   const income = t.type === 'income'
+  const moved = !!c.moved
   return (
     <motion.li
       layout
@@ -43,8 +44,9 @@ export default function TxnRow({ t, onOpen, onDelete, index = 0 }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{t.description}</span>
           <span className="block truncate text-xs text-faint">{c.label} · {friendlyDate(t.date)}{t.source === 'screenshot' ? ' · 📸' : ''}</span>
+          {moved && <span className="block text-xs text-muted">Not counted as money in or out</span>}
         </span>
-        <span className={`money tnum shrink-0 font-bold ${income ? 'text-good' : ''}`}>
+        <span className={`money tnum shrink-0 font-bold ${moved ? 'text-muted' : income ? 'text-good' : ''}`}>
           {income ? '+' : '−'}{formatMoney(t.amount)}
         </span>
       </motion.button>

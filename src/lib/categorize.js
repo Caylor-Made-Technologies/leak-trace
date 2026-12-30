@@ -51,15 +51,25 @@ const RULES = [
   ['childcare', /\b(daycare|day care|childcare|child care|school|tuition|kids|pediatric|toys r us|carter s|baby)s?\b/],
   ['personal', /\b(barber|salon|great clips|supercuts|sport clips|nails|spa|beauty|ulta|sephora|massage)s?\b/],
   ['entertainment', /\b(cinemark|amc|regal|movie|theater|theatre|steam|epic games|ticketmaster|stubhub|bowling|golf|arcade|concert|bar & grill|bar and grill|brewery|tavern|saloon|liquor|casino|lottery|game|games)s?\b/],
-  ['debt', /\b(credit card payment|card payment|capital one|discover|amex|american express|synchrony|chase card|citi card|affirm|klarna|afterpay|sezzle|student loan|nelnet|navient|mohela|sallie mae|loan payment|personal loan|oneMain|onemain)s?\b/],
+  ['debt', /\b(credit card payment|card payment|capital one|discover|amex|american express|synchrony|chase card|citi card|affirm|klarna|afterpay|sezzle|student loan|nelnet|navient|mohela|sallie mae|loan payment|transfer to loan|personal loan|oneMain|onemain)s?\b/],
   ['savings', /\b(to savings|savings transfer|transfer to sav|robinhood|acorns|stash|fidelity|vanguard|schwab|webull|betterment|wealthfront|coinbase|401k|roth|ira|invest)s?\b/],
+  // Money moved to your own checking. Loan and savings transfers matched above stay what they are.
+  ['own_transfer', /\b(transfer to (checking|chk|share draft)|xfer to (checking|chk)|to checking|internal transfer (to|from) (sav|savings|chk|checking|share)|transfer between accounts|between (my )?accounts)\b/],
   ['transfer', /\b(zelle|venmo|cash app|cashapp|square cash|paypal transfer|apple cash|transfer)s?\b/],
   ['gifts', /\b(gift|donation|church|tithe|charity|gofundme|flowers|florist)s?\b/],
   ['shopping', /\b(amazon|amzn|target|best buy|ebay|temu|shein|etsy|wish|academy|tractor supply|home depot|lowe s|lowes|menards|harbor freight|dollar general|family dollar|dollar tree|five below|tj ?maxx|ross|marshalls|kohl|old navy|walmart\.com|bath & body|bed bath|ikea|wayfair|nike|shop|store|boutique|outlet|mall)s?\b/],
 ]
 
+// Credits that aren't income ("transfer_in"): a card payment showing up on the
+// card's own statement, or money moved in from your own savings. Clear payroll
+// words win first.
+const P2P = /\b(zelle|venmo|cash ?app|square cash|paypal|apple cash|rtp|real time|instant transfer|uber|lyft|doordash|instacart|grubhub)\b/
+
 const INCOME_RULES = [
-  ['paycheck', /\b(payroll|paycheck|pay check|direct dep|dir dep|salary|wages|net pay|employer|adp|paychex|gusto|ppd)s?\b/],
+  ['paycheck', /\b(payroll|paycheck|pay check|direct deposit|direct dep|dir dep|salary|wages|net pay|employer|adp|paychex|gusto)s?\b/],
+  ['transfer_in', /\b(payment\s*-?\s*thank you|thank you for your payment|autopay (payment|pymt)|automatic payment\s*-?\s*thank|mobile pymt|(online )?(transfer|xfer) from (sav|savings|chk|checking|share|acct|account|mma|money market)|from savings|from checking|internal transfer (to|from) (sav|savings|chk|checking|share)|transfer between accounts|between (my )?accounts)\b/],
+  // "PPD" is a generic ACH code; only trust it once the transfer words above didn't match.
+  ['paycheck', /\bppd\b/],
 ]
 
 // Picks a category. Order: the user's saved correction for this merchant →
@@ -71,7 +81,11 @@ export function categorize({ description, amount, type }, merchantRules = {}) {
 
   const text = ' ' + String(description || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9&.\- ]+/g, ' ') + ' '
   if (type === 'income') {
-    for (const [id, re] of INCOME_RULES) if (re.test(text)) return id
+    for (const [id, re] of INCOME_RULES) {
+      // Money from a person or an app (Zelle, Venmo, instant pay) is real income, never "moved".
+      if (id === 'transfer_in' && P2P.test(text)) continue
+      if (re.test(text)) return id
+    }
     return 'income_other'
   }
   // Fees beat everything ("ATM FEE - CIRCLE K").
